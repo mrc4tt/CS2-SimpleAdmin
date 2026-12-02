@@ -155,6 +155,10 @@ internal class PlayerManager
                             {
                                 await Server.NextWorldUpdateAsync(() =>
                                 {
+                                    // The player may have left while the queries above were running
+                                    if (!player.IsValid || player.Slot != slot || player.SteamID != steamId)
+                                        return;
+
                                     foreach (var admin in Helper.GetValidPlayers()
                                                  .Where(p => (AdminManager.PlayerHasPermissions(
                                                                   new SteamID(p.SteamID),
@@ -170,17 +174,17 @@ internal class PlayerManager
                                         admin.SendLocalizedMessage(CS2_SimpleAdmin._localizer,
                                             "sa_admin_penalty_info",
                                             player.PlayerName,
-                                            CS2_SimpleAdmin.PlayersInfo[steamId].TotalBans,
-                                            CS2_SimpleAdmin.PlayersInfo[steamId].TotalGags,
-                                            CS2_SimpleAdmin.PlayersInfo[steamId].TotalMutes,
-                                            CS2_SimpleAdmin.PlayersInfo[steamId].TotalSilences,
-                                            CS2_SimpleAdmin.PlayersInfo[steamId].TotalWarns
+                                            value.TotalBans,
+                                            value.TotalGags,
+                                            value.TotalMutes,
+                                            value.TotalSilences,
+                                            value.TotalWarns
                                         );
 
-                                        if (CS2_SimpleAdmin.PlayersInfo[steamId].AccountsAssociated.Count >= 2)
+                                        if (value.AccountsAssociated.Count >= 2)
                                         {
                                             var associatedAcccountsChunks =
-                                                CS2_SimpleAdmin.PlayersInfo[steamId].AccountsAssociated.ChunkBy(5)
+                                                value.AccountsAssociated.ChunkBy(5)
                                                     .ToList();
                                             foreach (var chunk in associatedAcccountsChunks)
                                             {
@@ -244,7 +248,8 @@ internal class PlayerManager
         {
             string muteType = mute.type;
             DateTime ends = mute.ends;
-            int duration = mute.duration;
+            // SQLite hands INTEGER columns back as long, which dynamic will not narrow implicitly
+            int duration = Convert.ToInt32(mute.duration);
             var type = muteType switch
             {
                 "GAG" => PenaltyType.Gag,
