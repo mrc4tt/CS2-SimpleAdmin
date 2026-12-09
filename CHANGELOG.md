@@ -4,6 +4,12 @@ Notable changes for server admins. Internal refactors, CI and build tweaks are l
 
 Releases are tagged `vX.Y.Z` (older releases used `build-X.Y.Z`).
 
+## [1.9.13] - 2026-12-09
+
+### Changed
+
+- fix(funcommands): verify css_respawn and retry when the player stays dead
+
 ## [1.9.12] - 2026-12-02
 
 ### Changed
