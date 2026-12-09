@@ -146,6 +146,27 @@ public partial class CS2_SimpleAdmin_FunCommands
             $"css_unfreeze {(string.IsNullOrEmpty(player.PlayerName) ? player.SteamID.ToString() : player.PlayerName)}");
     }
 
+    private static bool CanRespawn(CCSPlayerController player)
+    {
+        return player is { IsValid: true, Connected: PlayerConnectedState.Connected }
+               && player.Team is CsTeam.Terrorist or CsTeam.CounterTerrorist
+               && player.PlayerPawn?.Value is { IsValid: true };
+    }
+
+    private static bool IsPawnAlive(CCSPlayerController player)
+    {
+        return player.PlayerPawn?.Value is { IsValid: true } pawn && pawn.LifeState == (byte)LifeState_t.LIFE_ALIVE;
+    }
+
+    private static void RespawnAndTeleport(CCSPlayerController player, CS2_SimpleAdminApi.DiePosition? diePosition)
+    {
+        player.Respawn();
+
+        // Re-read the pawn after the respawn instead of reusing a pre-spawn reference.
+        if (diePosition != null && player.PlayerPawn?.Value is { IsValid: true } pawn)
+            pawn.Teleport(diePosition.Position, diePosition.Angle);
+    }
+
     /// <summary>
     /// Respawns a player and teleports them to their last death position if available.
     /// This demonstrates using the GetPlayerInfo API to access player data.
@@ -163,30 +184,41 @@ public partial class CS2_SimpleAdmin_FunCommands
 
         var callerName = caller?.PlayerName ?? "Console";
 
-        // Respawn the player
-        player.Respawn();
-
-        // Get death position from API and teleport player to it
-        // BEST PRACTICE: Use API to access player data like death position
+        // Death position from the API. A position recorded while the pawn was gone is stored as
+        // (0,0,0); teleporting there drops the player at the world origin, so treat it as unknown.
+        CS2_SimpleAdminApi.DiePosition? diePosition = null;
         if (_sharedApi != null && player.UserId.HasValue)
         {
             try
             {
-                var playerInfo = _sharedApi.GetPlayerInfo(player);
-
-                // Teleport to death position if available
-                if (playerInfo?.DiePosition != null && player.PlayerPawn?.Value != null)
-                {
-                    player.PlayerPawn.Value.Teleport(
-                        playerInfo.DiePosition.Position,
-                        playerInfo.DiePosition.Angle);
-                }
+                diePosition = _sharedApi.GetPlayerInfo(player)?.DiePosition;
+                if (diePosition != null && diePosition.Position is { X: 0, Y: 0, Z: 0 })
+                    diePosition = null;
             }
             catch (Exception ex)
             {
                 Logger.LogWarning($"Failed to get player info for respawn: {ex.Message}");
             }
         }
+
+        RespawnAndTeleport(player, diePosition);
+
+        // Respawn() can silently do nothing. Check shortly after, retry once, and log when the
+        // player is still dead so a "respawned" message without a respawn leaves a trace.
+        var targetName = player.PlayerName;
+        AddTimer(0.1f, () =>
+        {
+            if (!CanRespawn(player) || IsPawnAlive(player)) return;
+
+            RespawnAndTeleport(player, diePosition);
+
+            AddTimer(0.1f, () =>
+            {
+                if (!CanRespawn(player) || IsPawnAlive(player)) return;
+                Logger.LogWarning("css_respawn: {Target} is still dead after two respawn attempts (team {Team})",
+                    targetName, player.Team);
+            });
+        });
 
         // Show admin activity using module's own localizer with per-player language support
         var activityArgs = new object[] { "CALLER", player.PlayerName };
