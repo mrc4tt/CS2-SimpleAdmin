@@ -1,6 +1,6 @@
 -- Migration 018: the indexes migration 016 meant to add.
 -- 016 was shipped fully commented out for MySQL (its `CREATE INDEX IF NOT EXISTS` only works on
--- MariaDB), so MySQL databases never got them. Plain ADD INDEX works on MySQL and MariaDB; the
+-- MariaDB), so MySQL databases never got them. Plain ADD INDEX works on MySQL and MariaDB. The
 -- migration runner skips "Duplicate key name" errors, so re-running this is harmless.
 
 ALTER TABLE `sa_players_ips` ADD INDEX `idx_players_ips_used_at` (`used_at`);

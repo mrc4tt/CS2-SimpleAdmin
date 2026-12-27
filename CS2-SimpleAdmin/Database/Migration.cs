@@ -216,16 +216,16 @@ public class Migration(string migrationsPath, bool isSqlite)
     /// </summary>
     private static IEnumerable<string> SplitStatements(string script)
     {
-        foreach (var part in script.Split(';'))
+        // Drop full-line `--` comments before splitting: a `;` inside a comment would otherwise cut
+        // the comment in half and glue its tail onto the next statement (syntax error).
+        var code = string.Join('\n', script
+            .Split('\n')
+            .Where(line => !line.TrimStart().StartsWith("--")));
+
+        foreach (var part in code.Split(';'))
         {
             var trimmed = part.Trim();
             if (trimmed.Length == 0) continue;
-            // Strip pure-comment-only chunks so the SQLite engine isn't asked
-            // to parse a statement that's nothing but `-- ...`.
-            var hasCode = trimmed
-                .Split('\n')
-                .Any(line => !string.IsNullOrWhiteSpace(line) && !line.TrimStart().StartsWith("--"));
-            if (!hasCode) continue;
             yield return trimmed;
         }
     }
